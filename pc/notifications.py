@@ -727,6 +727,24 @@ def _uia_texts(nodes: Optional[List[Dict[str, Any]]], max_items: int = 100) -> L
     return out
 
 
+def _looks_like_url_text(t: str) -> bool:
+    """Steam 内嵌浏览器/调试窗口里的 URL 文本不是聊天消息，直接过滤掉。"""
+    s = (t or "").strip()
+    if not s:
+        return False
+    low = s.lower()
+    if any(x in low for x in ("http://", "https://", "http：//", "https：//", "ftp://", "ftp：//")):
+        return True
+    if "steamloopback.host" in low or "localhost:" in low or "localhost：" in low:
+        return True
+    if re.match(r"^(?:https?|ftp|file)[:：]\s*//", low):
+        return True
+    # 很长的带查询参数行基本是 URL / 内部页面文本
+    if len(s) > 80 and s.count("=") >= 2 and ("&" in s or "?" in s):
+        return True
+    return False
+
+
 def parse_steam_info(title: str, nodes: Optional[List[Dict[str, Any]]],
                      rules: Dict[str, Any]) -> Optional[Tuple[str, str]]:
     """从 Steam 弹窗窗口标题 + UIA 文本提取 (发送者, 内容)；失败返回 None。"""
@@ -752,7 +770,7 @@ def parse_steam_info(title: str, nodes: Optional[List[Dict[str, Any]]],
 
     # 1) 窗口标题本身就是 “谁：内容”
     got = _match(patterns, title_n)
-    if got:
+    if got and not _looks_like_url_text(got[0] + "：" + got[1]):
         return got
 
     texts = _uia_texts(nodes)
@@ -762,22 +780,25 @@ def parse_steam_info(title: str, nodes: Optional[List[Dict[str, Any]]],
             continue
         if t == title_n and title_n in noise:
             continue
+        if _looks_like_url_text(t):
+            continue
         cleaned.append(t[:500])
 
     # 2) 某个文本节点是 “谁：内容”
     for t in cleaned:
         got = _match(patterns, t)
-        if got and got[0] not in noise:
+        if got and got[0] not in noise and not _looks_like_url_text(got[0] + "：" + got[1]):
             return got
 
     # 3) 两行结构：发送者 + 内容
     body = [t for t in cleaned if t not in noise and not re.fullmatch(r"[\d\s:/.\-]+", t)]
     if len(body) >= 2:
         sender, text = body[0], body[1]
-        if 0 < len(sender) <= 40 and text:
+        if 0 < len(sender) <= 40 and text and not _looks_like_url_text(sender + "：" + text):
             return sender, text
     if len(body) == 1 and title_n and title_n not in noise and len(title_n) <= 40:
-        return title_n, body[0]
+        if not _looks_like_url_text(title_n + "：" + body[0]):
+            return title_n, body[0]
     return None
 
 
@@ -883,6 +904,8 @@ def parse_steam_ocr_lines(lines: Optional[List[str]]) -> Optional[Tuple[str, str
         t = _fix_ocr_text(_ocr_norm(ln))
         if not t:
             continue
+        if _looks_like_url_text(t):
+            continue
         if t in _OCR_NOISE or t.lower() in {x.lower() for x in _OCR_NOISE}:
             continue
         # drop time-stamp-like lines only (keep short numeric messages such as "8")
@@ -896,13 +919,15 @@ def parse_steam_ocr_lines(lines: Optional[List[str]]) -> Optional[Tuple[str, str
     if len(clean) >= 2:
         sender = re.sub(r"^[^0-9A-Za-z\u4e00-\u9fff]+", "", clean[0])[:40]
         text = " ".join(clean[1:])
-        if text:
+        if text and not _looks_like_url_text(sender + "：" + text):
             return sender, text
     t = clean[0]
     for sep in ("：", ":"):
         if sep in t:
             a, b = t.split(sep, 1)
-            if a.strip() and b.strip():
+            if a.strip() and b.strip() and a.strip().lower() not in ("http", "https", "ftp", "file"):
+                if _looks_like_url_text(t):
+                    continue
                 return a.strip()[:40], b.strip()
     return None
 
@@ -1955,6 +1980,8 @@ class Notifier:
             if not parsed:
                 continue
             sender, text = parsed
+            if _looks_like_url_text(sender + "：" + text):
+                continue
             if is_toast_win:
                 # Prefer the exact contact name from an existing Steam chat window
                 # (OCR of the small toast can misread a character or two).
