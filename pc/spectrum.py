@@ -28,6 +28,7 @@ class SpectrumService:
         self._proc = None
         self._bands = [0.0] * BANDS
         self._recv = 0.0  # time.monotonic of last worker line
+        self._started = 0.0  # time.monotonic when the current worker was spawned
         self._thread = None
 
     def start(self):
@@ -35,6 +36,7 @@ class SpectrumService:
             return
         self._thread = threading.Thread(target=self._loop, daemon=True, name="spectrum-reader")
         self._thread.start()
+        threading.Thread(target=self._watchdog, daemon=True, name="spectrum-watchdog").start()
 
     def stop(self):
         self._stop.set()
@@ -57,6 +59,7 @@ class SpectrumService:
                     creationflags=CREATE_NO_WINDOW)
                 with self._lock:
                     self._proc = proc
+                    self._started = time.monotonic()
                 log.info("spectrum worker started pid=%s", proc.pid)
                 while not self._stop.is_set():
                     line = proc.stdout.readline()
@@ -94,6 +97,25 @@ class SpectrumService:
             if self._stop.is_set():
                 break
             time.sleep(backoff)
+
+    def _watchdog(self):
+        """Restart a hung/stale worker (e.g. after an audio endpoint change)."""
+        while not self._stop.is_set():
+            self._stop.wait(2.0)
+            if self._stop.is_set():
+                break
+            proc = None
+            with self._lock:
+                proc = self._proc
+                last = max(self._recv, self._started)
+            if proc is not None and proc.poll() is None and last > 0:
+                stale = time.monotonic() - last
+                if stale > 12.0:
+                    log.warning("spectrum worker pid=%s stale for %.0fs, restarting", proc.pid, stale)
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
 
     def get(self):
         with self._lock:
