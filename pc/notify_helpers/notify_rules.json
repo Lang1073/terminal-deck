@@ -1,0 +1,68 @@
+{
+  "_comment": "终端面板通知模块的可调匹配规则（notifications.py 启动时读取，与内置默认值深度合并）。按本机实际软件界面调整后重启 daemon 生效。",
+  "poll_interval": 0.5,
+  "popup_ttl_ms": 20000,
+  "steam": {
+    "exe": ["steam.exe", "steamwebhelper.exe"],
+    "include_classes": ["SteamNotifyWindow", "Steam_NotifyWindow"],
+    "exclude_classes": ["GameOverlayUI", "SDL_app", "Steam"],
+    "exclude_titles": ["Steam", "好友列表", "设置", "Steam 设置", "Steam Settings"],
+    "min_width": 140,
+    "min_height": 40,
+    "max_width": 640,
+    "max_height": 320,
+    "title_patterns": [
+      "^(?P<sender>[^:：]{1,40})[:：]\\s*(?P<text>.+)$"
+    ],
+    "noise_names": [
+      "Steam", "好友", "通知", "Steam 通知", "最小化", "最大化", "关闭", "设置",
+      "更多", "好友列表", "聊天", "×", "X", "关闭窗口", "Steam 聊天", "Minimize", "Close"
+    ],
+    "uia_ttl_ms": 600,
+    "disappear_resolves": false
+  },
+  "call": {
+    "small_min_width": 120,
+    "small_min_height": 90,
+    "main_min_width": 800,
+    "main_min_height": 500,
+    "title_keywords": ["语音通话", "视频通话", "来电", "邀请你", "正在呼叫", "等待接听", "通话中"],
+    "noise_names": [
+      "微信", "WeChat", "Weixin", "QQ", "语音通话", "视频通话", "来电", "接听", "挂断", "拒绝",
+      "取消", "接听通话", "挂断电话", "结束通话", "静音", "取消静音", "扬声器", "麦克风",
+      "摄像头", "开启摄像头", "关闭摄像头", "屏幕共享", "共享屏幕", "最小化", "最大化", "关闭",
+      "通话", "正在呼叫", "等待接听", "通话中", "正在通话", "邀请你语音通话", "邀请你视频通话",
+      "免提", "更多", "设置"
+    ],
+    "generic_titles": ["微信", "Weixin", "WeChat", "QQ", "QQ主面板", "设置", "图片", "朋友圈", "聊天"],
+    "sources": {
+      "WECHAT": {
+        "exe": ["weixin.exe", "wechat.exe"],
+        "exclude_classes": [
+          "Base_PowerMessageWindow", "Qt51514WxTrayIconMessageWindowClass", "IME", "MSCTFIME UI",
+          "SoPY_Status", "SoPY_Hint", "SoPY_UI", "Sogou_TSF_UI", "Chrome_SystemMessageWindow",
+          "DisplayICC_SystemMessageWindow", "Tooltips_class32", "SysShadow"
+        ],
+        "exclude_titles": ["设置", "图片", "朋友圈", "收藏", "聊天文件"],
+        "main_titles": ["微信", "Weixin", "WeChat"],
+        "title_keywords": ["语音通话", "视频通话", "来电", "邀请你", "正在呼叫", "等待接听", "通话中"]
+      },
+      "QQ": {
+        "exe": ["qq.exe"],
+        "exclude_classes": ["IME", "MSCTFIME UI", "Tooltips_class32", "SysShadow"],
+        "exclude_titles": ["设置", "QQ设置"],
+        "main_titles": ["QQ", "QQ主面板"],
+        "title_keywords": ["语音通话", "视频通话", "来电", "邀请你", "正在呼叫", "等待接听", "通话中"]
+      }
+    },
+    "uia_ttl_ms": 700,
+    "button_answer": ["接听", "接听通话", "接受", "Answer", "Accept"],
+    "button_hangup": ["挂断", "拒绝", "挂断电话", "结束通话", "Decline", "Hang up", "Hangup"],
+    "name_patterns": [
+      "^(?P<name>.{1,24}?)\\s*邀请你\\s*(?P<kind>语音|视频)通话",
+      "^与\\s*(?P<name>.{1,24}?)\\s*(?P<kind>语音|视频)通话",
+      "^(?P<name>.{1,24}?)\\s*的\\s*(?P<kind>语音|视频)通话",
+      "^(?P<name>.{1,24}?)\\s*[-–—·]\\s*(?P<kind>语音|视频)通话"
+    ]
+  }
+}

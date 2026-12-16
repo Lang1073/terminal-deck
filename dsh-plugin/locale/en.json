@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Terminal panel bridge",
+    "description": "Sends DSH waiting-for-input and turn-completed notifications to the terminal-deck PC daemon and resolves them when a session is selected; injects terminal-deck photos as user image messages into the current DSH session.",
+    "detail": "docs/DETAIL.md"
+  }
+}

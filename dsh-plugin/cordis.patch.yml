@@ -1,0 +1,12 @@
+- insert:
+    - id: terminal-deck-bridge
+      name: '@local/dsh-terminal-deck-bridge'
+      config:
+        daemonUrl: 'http://127.0.0.1:8765/event'
+        bridgeHost: '127.0.0.1'
+        bridgePort: 8766
+        inboxDir: 'D:\终端面板\inbox'
+        watchInbox: true
+        notifyWaiting: true
+        notifyCompleted: true
+        pollMs: 1500

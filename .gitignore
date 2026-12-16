@@ -1,0 +1,39 @@
+# ---- personal config / credentials (never commit) ----
+.cookie
+/qweather_keys/
+/inbox/
+/out/
+/pc/config.json
+/pc/settings.json
+/pc/icons/
+/pc/logs/
+/pc/runtime/
+/android/signing.local.json
+/packaging/build.local.json
+*.bak
+*.bak_*
+
+# ---- local build helpers / logs ----
+packaging/*.log
+*.log
+*.pid
+*.tmp
+
+# ---- build artifacts / third-party binaries ----
+dist/
+android/build/
+android/test/shots/
+android/test/uploads/
+configapp/*.exe
+pc/bin/
+pc/pylibs/
+pc/notify_helpers/*.exe
+/node_modules/
+/runtime/
+/tools/
+
+# ---- python / node caches ----
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store

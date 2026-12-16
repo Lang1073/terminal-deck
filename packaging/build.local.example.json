@@ -1,0 +1,9 @@
+{
+  "OutDir": "D:\\path\\to\\终端面板",
+  "ZipPath": "D:\\path\\to\\dist\\terminal-deck.zip",
+  "NodeSrc": "D:\\path\\to\\tools\\node.exe",
+  "NcmSrc": "D:\\path\\to\\tools\\ncm.js",
+  "NodeModulesSrc": "D:\\path\\to\\node_modules",
+  "PlatformToolsSrc": "D:\\path\\to\\tools\\platform-tools",
+  "PythonForZip": "python"
+}

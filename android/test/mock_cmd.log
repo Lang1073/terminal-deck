@@ -1,0 +1,9 @@
+04:24:51 {"type": "set_volume", "value": 92}
+04:25:08 {"type": "msg_click", "id": "m1"}
+04:25:10 {"type": "msg_read_all"}
+04:25:30 {"type": "popup_click", "id": "p-test-dsh"}
+04:25:37 {"type": "call_answer", "id": "c-1"}
+04:25:41 {"type": "call_click", "id": "c-2"}
+04:26:24 {"type": "call_hangup", "id": "c-2"}
+04:27:16 {"type": "msg_read_all"}
+04:37:55 {"type": "launch_app", "page": 0, "slot": 0}
