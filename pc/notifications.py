@@ -745,12 +745,35 @@ def _looks_like_url_text(t: str) -> bool:
     return False
 
 
+def _is_steam_internal_name(t: str) -> bool:
+    """Steam 内部窗口标题（如 notificationtoasts_60_desktop）不是发送者昵称。"""
+    s = (t or "").strip().lower()
+    if not s:
+        return False
+    return s.startswith("notificationtoasts") or s.startswith("steam_") or s in (
+        "steam", "notificationtoasts", "menu", "default ime", "msctfime ui",
+    )
+
+
+def _looks_like_steam_activity(t: str) -> bool:
+    """Steam 的“XXX 正在玩 YYY”好友游戏动态不是聊天消息。"""
+    s = (t or "").strip()
+    if not s:
+        return False
+    if "正在玩" in s or "开始玩" in s or "已经玩了" in s:
+        return True
+    if re.search(r"\b(is now playing|has started playing|started playing)\b", s, re.I):
+        return True
+    return False
+
+
 def parse_steam_info(title: str, nodes: Optional[List[Dict[str, Any]]],
                      rules: Dict[str, Any]) -> Optional[Tuple[str, str]]:
     """从 Steam 弹窗窗口标题 + UIA 文本提取 (发送者, 内容)；失败返回 None。"""
     st = rules.get("steam", {})
     noise = set(st.get("noise_names", []))
     title_n = _norm(title)
+    title_is_internal = _is_steam_internal_name(title_n)
     patterns = list(st.get("title_patterns", []))
 
     def _match(pat_list: List[str], s: str) -> Optional[Tuple[str, str]]:
@@ -770,7 +793,8 @@ def parse_steam_info(title: str, nodes: Optional[List[Dict[str, Any]]],
 
     # 1) 窗口标题本身就是 “谁：内容”
     got = _match(patterns, title_n)
-    if got and not _looks_like_url_text(got[0] + "：" + got[1]):
+    if got and not title_is_internal and not _looks_like_url_text(got[0] + "：" + got[1]) \
+            and not _looks_like_steam_activity(got[1]):
         return got
 
     texts = _uia_texts(nodes)
@@ -782,22 +806,26 @@ def parse_steam_info(title: str, nodes: Optional[List[Dict[str, Any]]],
             continue
         if _looks_like_url_text(t):
             continue
+        if _looks_like_steam_activity(t):
+            continue
         cleaned.append(t[:500])
 
     # 2) 某个文本节点是 “谁：内容”
     for t in cleaned:
         got = _match(patterns, t)
-        if got and got[0] not in noise and not _looks_like_url_text(got[0] + "：" + got[1]):
+        if got and got[0] not in noise and not _looks_like_url_text(got[0] + "：" + got[1]) \
+                and not _is_steam_internal_name(got[0]) and not _looks_like_steam_activity(got[1]):
             return got
 
     # 3) 两行结构：发送者 + 内容
     body = [t for t in cleaned if t not in noise and not re.fullmatch(r"[\d\s:/.\-]+", t)]
     if len(body) >= 2:
         sender, text = body[0], body[1]
-        if 0 < len(sender) <= 40 and text and not _looks_like_url_text(sender + "：" + text):
+        if 0 < len(sender) <= 40 and text and not _looks_like_url_text(sender + "：" + text) \
+                and not _is_steam_internal_name(sender) and not _looks_like_steam_activity(text):
             return sender, text
-    if len(body) == 1 and title_n and title_n not in noise and len(title_n) <= 40:
-        if not _looks_like_url_text(title_n + "：" + body[0]):
+    if len(body) == 1 and title_n and title_n not in noise and len(title_n) <= 40 and not title_is_internal:
+        if not _looks_like_url_text(title_n + "：" + body[0]) and not _looks_like_steam_activity(body[0]):
             return title_n, body[0]
     return None
 
@@ -906,6 +934,8 @@ def parse_steam_ocr_lines(lines: Optional[List[str]]) -> Optional[Tuple[str, str
             continue
         if _looks_like_url_text(t):
             continue
+        if _looks_like_steam_activity(t) or _is_steam_internal_name(t):
+            return None
         if t in _OCR_NOISE or t.lower() in {x.lower() for x in _OCR_NOISE}:
             continue
         # drop time-stamp-like lines only (keep short numeric messages such as "8")
@@ -919,14 +949,15 @@ def parse_steam_ocr_lines(lines: Optional[List[str]]) -> Optional[Tuple[str, str
     if len(clean) >= 2:
         sender = re.sub(r"^[^0-9A-Za-z\u4e00-\u9fff]+", "", clean[0])[:40]
         text = " ".join(clean[1:])
-        if text and not _looks_like_url_text(sender + "：" + text):
+        if text and not _looks_like_url_text(sender + "：" + text) \
+                and not _is_steam_internal_name(sender) and not _looks_like_steam_activity(text):
             return sender, text
     t = clean[0]
     for sep in ("：", ":"):
         if sep in t:
             a, b = t.split(sep, 1)
             if a.strip() and b.strip() and a.strip().lower() not in ("http", "https", "ftp", "file"):
-                if _looks_like_url_text(t):
+                if _looks_like_url_text(t) or _is_steam_internal_name(a) or _looks_like_steam_activity(b):
                     continue
                 return a.strip()[:40], b.strip()
     return None
@@ -1980,7 +2011,8 @@ class Notifier:
             if not parsed:
                 continue
             sender, text = parsed
-            if _looks_like_url_text(sender + "：" + text):
+            if _looks_like_url_text(sender + "：" + text) or _is_steam_internal_name(sender) \
+                    or _looks_like_steam_activity(text):
                 continue
             if is_toast_win:
                 # Prefer the exact contact name from an existing Steam chat window
