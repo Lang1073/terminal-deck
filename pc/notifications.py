@@ -767,6 +767,43 @@ def _looks_like_steam_activity(t: str) -> bool:
     return False
 
 
+_STEAM_PLAY_RE = re.compile(
+    r"^(?P<who>.*?)\s*(?:正在玩|开始玩|已经玩了|is now playing|has started playing|started playing)\s*(?P<game>.*)$",
+    re.I,
+)
+
+
+def _extract_steam_activity(lines: List[str]) -> Optional[Tuple[str, str]]:
+    """把 Steam 好友动态 toast 解析成 (好友昵称, '正在玩 游戏名')。
+
+    OCR 常见三行：[好友, 正在玩, 游戏名]；UIA 也常见一行里带“正在玩”。
+    """
+    ls = [(x or "").strip() for x in (lines or [])]
+    ls = [x for x in ls if x]
+    for i, t in enumerate(ls):
+        m = _STEAM_PLAY_RE.match(t)
+        if not m:
+            continue
+        who = (m.group("who") or "").strip(" ：:")
+        game = (m.group("game") or "").strip()
+        if not who:
+            for j in range(i - 1, -1, -1):
+                c = ls[j].strip(" ：:")
+                if c and c not in _OCR_NOISE and not _is_steam_internal_name(c) \
+                        and not _looks_like_steam_activity(c):
+                    who = c
+                    break
+        if not game:
+            for j in range(i + 1, len(ls)):
+                c = ls[j].strip()
+                if c and c not in _OCR_NOISE and not _is_steam_internal_name(c):
+                    game = c
+                    break
+        if who and game and len(who) <= 40:
+            return who, "正在玩 " + game
+    return None
+
+
 def parse_steam_info(title: str, nodes: Optional[List[Dict[str, Any]]],
                      rules: Dict[str, Any]) -> Optional[Tuple[str, str]]:
     """从 Steam 弹窗窗口标题 + UIA 文本提取 (发送者, 内容)；失败返回 None。"""
@@ -775,6 +812,18 @@ def parse_steam_info(title: str, nodes: Optional[List[Dict[str, Any]]],
     title_n = _norm(title)
     title_is_internal = _is_steam_internal_name(title_n)
     patterns = list(st.get("title_patterns", []))
+
+    raw_lines: List[str] = []
+    if title_n:
+        raw_lines.append(title_n)
+    raw_lines.extend(_uia_texts(nodes))
+    activity_lines = [t for t in raw_lines if t and t not in noise
+                      and not _looks_like_url_text(t) and not _is_steam_internal_name(t)]
+    act = _extract_steam_activity(activity_lines)
+    if act:
+        return act
+    if any(_looks_like_steam_activity(t) for t in raw_lines):
+        return None
 
     def _match(pat_list: List[str], s: str) -> Optional[Tuple[str, str]]:
         for pat in pat_list:
@@ -934,7 +983,7 @@ def parse_steam_ocr_lines(lines: Optional[List[str]]) -> Optional[Tuple[str, str
             continue
         if _looks_like_url_text(t):
             continue
-        if _looks_like_steam_activity(t) or _is_steam_internal_name(t):
+        if _is_steam_internal_name(t):
             return None
         if t in _OCR_NOISE or t.lower() in {x.lower() for x in _OCR_NOISE}:
             continue
@@ -945,6 +994,11 @@ def parse_steam_ocr_lines(lines: Optional[List[str]]) -> Optional[Tuple[str, str
             continue
         clean.append(t[:500])
     if not clean:
+        return None
+    act = _extract_steam_activity(clean)
+    if act:
+        return act
+    if any(_looks_like_steam_activity(t) for t in clean):
         return None
     if len(clean) >= 2:
         sender = re.sub(r"^[^0-9A-Za-z\u4e00-\u9fff]+", "", clean[0])[:40]
@@ -2011,8 +2065,7 @@ class Notifier:
             if not parsed:
                 continue
             sender, text = parsed
-            if _looks_like_url_text(sender + "：" + text) or _is_steam_internal_name(sender) \
-                    or _looks_like_steam_activity(text):
+            if _looks_like_url_text(sender + "：" + text) or _is_steam_internal_name(sender):
                 continue
             if is_toast_win:
                 # Prefer the exact contact name from an existing Steam chat window
