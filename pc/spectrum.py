@@ -18,17 +18,20 @@ WORKER = os.path.join(ROOT, "spectrum_worker.ps1")
 BANDS = 16
 CREATE_NO_WINDOW = 0x08000000
 FRESH_SEC = 2.0
+SILENT_RESTART_SEC = 15.0
 
 
 class SpectrumService:
-    def __init__(self, dry_run=False):
+    def __init__(self, dry_run=False, playing_fn=None):
         self.dry_run = bool(dry_run)
+        self._playing_fn = playing_fn
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self._proc = None
         self._bands = [0.0] * BANDS
         self._recv = 0.0  # time.monotonic of last worker line
         self._started = 0.0  # time.monotonic when the current worker was spawned
+        self._zero_since = 0.0  # time.monotonic when continuous all-zero output began
         self._thread = None
 
     def start(self):
@@ -83,6 +86,10 @@ class SpectrumService:
                         with self._lock:
                             self._bands = vals
                             self._recv = time.monotonic()
+                            if max(vals) > 0.005:
+                                self._zero_since = 0.0
+                            elif self._zero_since <= 0.0:
+                                self._zero_since = self._recv
             except Exception as e:
                 log.warning("spectrum worker error: %s", e)
             finally:
@@ -108,6 +115,7 @@ class SpectrumService:
             with self._lock:
                 proc = self._proc
                 last = max(self._recv, self._started)
+                zero_since = self._zero_since
             if proc is not None and proc.poll() is None and last > 0:
                 stale = time.monotonic() - last
                 if stale > 12.0:
@@ -116,6 +124,24 @@ class SpectrumService:
                         proc.kill()
                     except Exception:
                         pass
+                    continue
+                # A worker bound to an old (no longer default) audio endpoint keeps
+                # emitting valid JSON with all zeros, so it never looks stale.
+                # If media is playing and we still see pure silence, rebind the worker.
+                if zero_since > 0.0 and (time.monotonic() - zero_since) > SILENT_RESTART_SEC:
+                    playing = False
+                    try:
+                        if self._playing_fn is not None:
+                            playing = bool(self._playing_fn())
+                    except Exception:
+                        playing = False
+                    if playing:
+                        log.warning("spectrum worker pid=%s silent for %.0fs while playing, restarting",
+                                    proc.pid, time.monotonic() - zero_since)
+                        try:
+                            proc.kill()
+                        except Exception:
+                            pass
 
     def get(self):
         with self._lock:

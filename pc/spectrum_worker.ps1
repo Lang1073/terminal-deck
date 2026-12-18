@@ -1,4 +1,4 @@
-﻿# Audio spectrum worker: WASAPI loopback capture of the default render device
+# Audio spectrum worker: WASAPI loopback capture of the default render device
 # Output: one JSON line per ~80ms: {"spectrum":[16 numbers 0..1]}
 # ASCII only on purpose (no BOM required).
 $src = @'
@@ -226,6 +226,22 @@ namespace AudioSpectrum
             }
         }
 
+        static string DeviceId(IMMDevice d)
+        {
+            try
+            {
+                IntPtr p;
+                if (d.GetId(out p) == 0 && p != IntPtr.Zero)
+                {
+                    string s = Marshal.PtrToStringUni(p);
+                    Marshal.FreeCoTaskMem(p);
+                    return s;
+                }
+            }
+            catch { }
+            return null;
+        }
+
         static void RunOnce()
         {
             Guid iidClient = new Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2");
@@ -235,6 +251,7 @@ namespace AudioSpectrum
             Console.Error.WriteLine("step: enumerator ok");
             int hr = en.GetDefaultAudioEndpoint(0, 0, out dev);
             if (hr != 0) throw new Exception("GetDefaultAudioEndpoint 0x" + hr.ToString("X8"));
+            string devId = DeviceId(dev);
             Console.Error.WriteLine("step: default endpoint ok");
             object o;
             hr = dev.Activate(ref iidClient, 23, IntPtr.Zero, out o);
@@ -273,6 +290,7 @@ namespace AudioSpectrum
 
             float[] prev = new float[BANDS];
             DateTime lastOut = DateTime.UtcNow;
+            DateTime lastDevCheck = DateTime.UtcNow;
             while (true)
             {
                 int packet;
@@ -304,6 +322,23 @@ namespace AudioSpectrum
                     lastOut = DateTime.UtcNow;
                     Console.WriteLine(Emit(prev, sr));
                     Console.Out.Flush();
+                }
+                // Rebind when the system default playback device changes:
+                // loopback on the old endpoint only delivers silence forever.
+                if ((DateTime.UtcNow - lastDevCheck).TotalMilliseconds >= 1000.0)
+                {
+                    lastDevCheck = DateTime.UtcNow;
+                    IMMDevice cur;
+                    if (en.GetDefaultAudioEndpoint(0, 0, out cur) == 0)
+                    {
+                        string curId = DeviceId(cur);
+                        if (curId != null && devId != null && curId != devId)
+                        {
+                            Console.Error.WriteLine("default endpoint changed, reinitializing");
+                            Thread.Sleep(150);
+                            return;
+                        }
+                    }
                 }
                 Thread.Sleep(35);
             }

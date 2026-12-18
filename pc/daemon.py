@@ -370,7 +370,8 @@ class DeckDaemon:
         self.weather = weather_mod.WeatherService()
         self.media = media_mod.MediaService()
         self.timers = timers_mod.TimersService(dry_run=self.dry_run)
-        self.spectrum = spectrum_mod.SpectrumService(dry_run=self.dry_run)
+        self.spectrum = spectrum_mod.SpectrumService(dry_run=self.dry_run,
+                                                      playing_fn=self._media_playing)
         self.phone_shots = None
         if not self.dry_run:
             try:
@@ -441,6 +442,13 @@ class DeckDaemon:
                 self.adbwatch.start()
             except Exception as e:
                 log.warning("adb reverse watcher start failed: %s", e)
+
+    def _media_playing(self):
+        try:
+            _kind, st = self.media._pick()
+            return bool(st and st.get("playing"))
+        except Exception:
+            return False
 
     def stop(self):
         if self._stop.is_set():
